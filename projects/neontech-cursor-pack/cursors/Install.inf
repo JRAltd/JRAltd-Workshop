@@ -1,0 +1,69 @@
+; =============================================================================
+; JRAltd_Inc // Neon Tech -- Complete Windows 11 Mouse Cursor Pack
+; Classic INF Installer (Right-click -> Install, then select in Mouse Pointers)
+; For instant 1-click live activation, run Install_NeonTech.bat instead!
+; =============================================================================
+
+[Version]
+signature="$CHICAGO$"
+
+[DefaultInstall]
+CopyFiles = Scheme.Cur, Scheme.Bonus
+AddReg    = Scheme.Reg
+
+[DestinationDirs]
+Scheme.Cur   = 10,"%CUR_DIR%"
+Scheme.Bonus = 10,"%CUR_DIR%\Bonus"
+
+[Scheme.Reg]
+HKCU,"Control Panel\Cursors\Schemes","%SCHEME_NAME%",,"%10%\%CUR_DIR%\%pointer%,%10%\%CUR_DIR%\%help%,%10%\%CUR_DIR%\%work%,%10%\%CUR_DIR%\%busy%,%10%\%CUR_DIR%\%cross%,%10%\%CUR_DIR%\%text%,%10%\%CUR_DIR%\%hand%,%10%\%CUR_DIR%\%unavailable%,%10%\%CUR_DIR%\%vert%,%10%\%CUR_DIR%\%horz%,%10%\%CUR_DIR%\%dgn1%,%10%\%CUR_DIR%\%dgn2%,%10%\%CUR_DIR%\%move%,%10%\%CUR_DIR%\%alternate%,%10%\%CUR_DIR%\%link%,%10%\%CUR_DIR%\%pin%,%10%\%CUR_DIR%\%person%"
+HKCU,"Control Panel\Cursors\Schemes","%SCHEME_NAME_ANI%",,"%10%\%CUR_DIR%\Bonus\01_Normal_Pulse.ani,%10%\%CUR_DIR%\%help%,%10%\%CUR_DIR%\%work%,%10%\%CUR_DIR%\%busy%,%10%\%CUR_DIR%\%cross%,%10%\%CUR_DIR%\%text%,%10%\%CUR_DIR%\%hand%,%10%\%CUR_DIR%\%unavailable%,%10%\%CUR_DIR%\%vert%,%10%\%CUR_DIR%\%horz%,%10%\%CUR_DIR%\%dgn1%,%10%\%CUR_DIR%\%dgn2%,%10%\%CUR_DIR%\%move%,%10%\%CUR_DIR%\%alternate%,%10%\%CUR_DIR%\Bonus\15_Link_Pulse.ani,%10%\%CUR_DIR%\%pin%,%10%\%CUR_DIR%\%person%"
+
+[Scheme.Cur]
+"01_Normal.cur"
+"02_Help.cur"
+"03_Working.ani"
+"04_Busy.ani"
+"05_Precision.cur"
+"06_Text.cur"
+"07_Handwriting.cur"
+"08_Unavailable.cur"
+"09_Resize_NS.cur"
+"10_Resize_WE.cur"
+"11_Resize_NWSE.cur"
+"12_Resize_NESW.cur"
+"13_Move.cur"
+"14_Alternate.cur"
+"15_Link.cur"
+"16_Pin.cur"
+"17_Person.cur"
+"Preview.png"
+
+[Scheme.Bonus]
+"Bonus\01_Normal_Unbranded.cur"
+"Bonus\01_Normal_Pulse.ani"
+"Bonus\04_Busy_Static.cur"
+"Bonus\15_Link_Pulse.ani"
+"Bonus\15_Link_Tactical_Chevron.cur"
+
+[Strings]
+CUR_DIR         = "Cursors\JRAltd Neon Tech"
+SCHEME_NAME     = "JRAltd Neon Tech"
+SCHEME_NAME_ANI = "JRAltd Neon Tech (Full Animated)"
+pointer         = "01_Normal.cur"
+help            = "02_Help.cur"
+work            = "03_Working.ani"
+busy            = "04_Busy.ani"
+cross           = "05_Precision.cur"
+text            = "06_Text.cur"
+hand            = "07_Handwriting.cur"
+unavailable     = "08_Unavailable.cur"
+vert            = "09_Resize_NS.cur"
+horz            = "10_Resize_WE.cur"
+dgn1            = "11_Resize_NWSE.cur"
+dgn2            = "12_Resize_NESW.cur"
+move            = "13_Move.cur"
+alternate       = "14_Alternate.cur"
+link            = "15_Link.cur"
+pin             = "16_Pin.cur"
+person          = "17_Person.cur"

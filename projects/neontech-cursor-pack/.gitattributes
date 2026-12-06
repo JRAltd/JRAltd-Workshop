@@ -1,0 +1,3 @@
+*.bat text eol=crlf
+*.inf text eol=crlf
+*.txt text eol=crlf
