@@ -15,9 +15,31 @@ import winreg
 import ctypes
 import io
 import struct
+import re
 from PIL import Image
 
 PORT = 8050
+
+def sanitize_filename(name, default='CustomTheme'):
+    if not isinstance(name, str):
+        name = str(name) if name is not None else ''
+    name = name.strip()
+    name = name.replace('\r', '').replace('\n', '').replace('"', '')
+    name = name.replace('/', '').replace('\\', '')
+    while '..' in name:
+        name = name.replace('..', '')
+    name = re.sub(r'[^A-Za-z0-9._ -]', '_', name).strip(' .')
+    if not name or name in ('.', '..'):
+        return default
+    return name
+
+
+def safe_join(base_dir, *parts):
+    real_base = os.path.realpath(base_dir)
+    target = os.path.realpath(os.path.join(real_base, *parts))
+    if os.path.commonpath([real_base, target]) != real_base:
+        raise ValueError(f"Unsafe path outside base directory: {target}")
+    return target
 
 if getattr(sys, 'frozen', False):
     BASE_DIR = os.path.dirname(sys.executable)
@@ -94,7 +116,7 @@ class ThemeServerHandler(http.server.SimpleHTTPRequestHandler):
     def handle_export_deskthemepack(self, post_data):
         try:
             data = json.loads(post_data.decode('utf-8'))
-            theme_name = data.get('theme_name', 'CustomTheme').strip()
+            theme_name = sanitize_filename(data.get('theme_name', 'CustomTheme'), 'CustomTheme')
             theme_ini = data.get('theme_ini', '')
             wallpaper_data = data.get('wallpaper_data')
             sounds_data = data.get('sounds_data', {})
@@ -102,13 +124,13 @@ class ThemeServerHandler(http.server.SimpleHTTPRequestHandler):
             icons_data = data.get('icons_data', {})
 
             temp_dir = tempfile.mkdtemp()
-            theme_file = os.path.join(temp_dir, f"{theme_name}.theme")
+            theme_file = safe_join(temp_dir, f"{theme_name}.theme")
             with open(theme_file, 'w', encoding='utf-8') as f:
                 f.write(theme_ini)
 
-            cab_out_name = f"{theme_name}.deskthemepack"
+            cab_out_name = sanitize_filename(f"{theme_name}.deskthemepack", "CustomTheme.deskthemepack")
             ddf_file = os.path.join(temp_dir, 'pack.ddf')
-            cab_out_path = os.path.join(temp_dir, cab_out_name)
+            cab_out_path = safe_join(temp_dir, cab_out_name)
 
             ddf_content = (
                 '.OPTION EXPLICIT\n'
@@ -145,10 +167,11 @@ class ThemeServerHandler(http.server.SimpleHTTPRequestHandler):
                     if s_data and ',' in s_data:
                         _, s_b64 = s_data.split(',', 1)
                         s_bytes = base64.b64decode(s_b64)
-                        s_file = os.path.join(sounds_dir, f"{sound_key.lower()}.wav")
+                        safe_sound_key = sanitize_filename(sound_key.lower(), 'sound')
+                        s_file = safe_join(sounds_dir, f"{safe_sound_key}.wav")
                         with open(s_file, 'wb') as f:
                             f.write(s_bytes)
-                        ddf_content += f'.Set DestinationDir="Sounds"\n"{s_file}" "{sound_key.lower()}.wav"\n'
+                        ddf_content += f'.Set DestinationDir="Sounds"\n"{s_file}" "{safe_sound_key}.wav"\n'
 
             # Cursors
             if cursors_data:
@@ -177,10 +200,11 @@ class ThemeServerHandler(http.server.SimpleHTTPRequestHandler):
                         hx, hy = hotspots.get(cur_key, (0, 0))
                         c_bytes = self.convert_png_b64_to_cur(c_b64, hx, hy)
                         if c_bytes:
-                            c_file = os.path.join(cursors_dir, f"{cur_key.lower()}.cur")
+                            safe_cur_key = sanitize_filename(cur_key.lower(), 'cursor')
+                            c_file = safe_join(cursors_dir, f"{safe_cur_key}.cur")
                             with open(c_file, 'wb') as f:
                                 f.write(c_bytes)
-                            ddf_content += f'.Set DestinationDir="Cursors"\n"{c_file}" "{cur_key.lower()}.cur"\n'
+                            ddf_content += f'.Set DestinationDir="Cursors"\n"{c_file}" "{safe_cur_key}.cur"\n'
 
             # Icons
             if icons_data:
@@ -217,7 +241,7 @@ class ThemeServerHandler(http.server.SimpleHTTPRequestHandler):
 
             self.send_response(200)
             self.send_header('Content-Type', 'application/octet-stream')
-            self.send_header('Content-Disposition', f'attachment; filename="{cab_out_name}"')
+            self.send_header('Content-Disposition', f'attachment; filename="{sanitize_filename(cab_out_name, "CustomTheme.deskthemepack")}"')
             self.send_header('Content-Length', str(len(cab_bytes)))
             self.end_headers()
             self.wfile.write(cab_bytes)
@@ -227,7 +251,7 @@ class ThemeServerHandler(http.server.SimpleHTTPRequestHandler):
     def handle_apply_theme(self, post_data):
         try:
             data = json.loads(post_data.decode('utf-8'))
-            theme_name = data.get('theme_name', 'CustomTheme').strip()
+            theme_name = sanitize_filename(data.get('theme_name', 'CustomTheme'), 'CustomTheme')
             theme_ini = data.get('theme_ini', '')
             wallpaper_data = data.get('wallpaper_data')
             sounds_data = data.get('sounds_data', {})
@@ -238,7 +262,7 @@ class ThemeServerHandler(http.server.SimpleHTTPRequestHandler):
             themes_dir = os.path.join(local_appdata, 'Microsoft', 'Windows', 'Themes')
             os.makedirs(themes_dir, exist_ok=True)
 
-            assets_dir = os.path.join(themes_dir, f"{theme_name}_assets")
+            assets_dir = safe_join(themes_dir, f"{theme_name}_assets")
             os.makedirs(assets_dir, exist_ok=True)
 
             wall_path = None
@@ -272,7 +296,7 @@ class ThemeServerHandler(http.server.SimpleHTTPRequestHandler):
                     if s_data and ',' in s_data:
                         _, s_b64 = s_data.split(',', 1)
                         s_bytes = base64.b64decode(s_b64)
-                        s_file = os.path.join(sounds_dir, f"{sound_key.lower()}.wav")
+                        s_file = safe_join(sounds_dir, f"{sanitize_filename(sound_key.lower(), 'sound')}.wav")
                         with open(s_file, 'wb') as f:
                             f.write(s_bytes)
                         rel_p = f"Sounds\\{sound_key.lower()}.wav"
@@ -341,7 +365,7 @@ class ThemeServerHandler(http.server.SimpleHTTPRequestHandler):
                         hx, hy = hotspots.get(cur_key, (0, 0))
                         c_bytes = self.convert_png_b64_to_cur(c_b64, hx, hy)
                         if c_bytes:
-                            c_file = os.path.join(cursors_dir, f"{cur_key.lower()}.cur")
+                            c_file = safe_join(cursors_dir, f"{sanitize_filename(cur_key.lower(), 'cursor')}.cur")
                             with open(c_file, 'wb') as f:
                                 f.write(c_bytes)
 
@@ -448,7 +472,7 @@ class ThemeServerHandler(http.server.SimpleHTTPRequestHandler):
                         pass
 
             # 5. Write .theme file with all absolute resolved paths
-            theme_file_path = os.path.join(themes_dir, f"{theme_name}.theme")
+            theme_file_path = safe_join(themes_dir, f"{theme_name}.theme")
             with open(theme_file_path, 'w', encoding='utf-8') as f:
                 f.write(theme_ini)
 
