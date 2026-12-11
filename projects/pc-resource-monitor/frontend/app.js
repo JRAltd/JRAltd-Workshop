@@ -291,15 +291,14 @@
     badge.textContent = srcLabels[fans.source] || "ACTIVE";
 
     const items = fans.items.slice(0, 4);
-    grid.innerHTML = items
-      .map(
-        (f) => `
-        <div class="fan-tile">
-          <span class="fan-name">${f.name}</span>
-          <span class="fan-rpm">${f.rpm.toLocaleString()}<span class="rpm-unit">RPM</span></span>
-        </div>`
-      )
-      .join("");
+   const tiles = items.map((f) => {
+     const tile = document.createElement("div"); tile.className = "fan-tile";
+     const name = document.createElement("span"); name.className = "fan-name"; name.textContent = f.name ?? "";
+     const rpm = document.createElement("span"); rpm.className = "fan-rpm"; rpm.textContent = (f.rpm ?? "").toLocaleString();
+     const unit = document.createElement("span"); unit.className = "rpm-unit"; unit.textContent = "RPM";
+     rpm.appendChild(unit); tile.append(name, rpm); return tile;
+     });
+    grid.replaceChildren(...tiles);
   }
 
   function renderTelemetry(data) {
