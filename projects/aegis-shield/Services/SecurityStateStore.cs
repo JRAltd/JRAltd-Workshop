@@ -34,7 +34,15 @@ namespace AegisShield.Services
         private static readonly JsonSerializerOptions JsonOpts = new JsonSerializerOptions
         {
             WriteIndented = true,
-            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+        };
+
+        private static readonly JsonSerializerOptions SseJsonOpts = new JsonSerializerOptions
+        {
+            WriteIndented = false,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
         };
 
         public SuiteConfig Config { get; private set; }
@@ -357,7 +365,7 @@ namespace AegisShield.Services
 
         public void BroadcastEvent<T>(string eventType, T payload)
         {
-            string json = JsonSerializer.Serialize(payload, JsonOpts);
+            string json = JsonSerializer.Serialize(payload, SseJsonOpts);
             SseEventMessage msg = new SseEventMessage
             {
                 EventType = eventType,
