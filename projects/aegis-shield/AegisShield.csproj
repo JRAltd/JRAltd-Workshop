@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>AegisShield</AssemblyName>
+    <RootNamespace>AegisShield</RootNamespace>
+    <ApplicationIcon>Assets\AegisShield.ico</ApplicationIcon>
+    <Version>1.0.0</Version>
+    <Company>JRAltd Inc.</Company>
+    <Authors>Jeremy Allen (JRAltd Inc.)</Authors>
+    <Product>AegisShield Unified AI &amp; Network Defense Suite</Product>
+    <Description>Local Windows active honeypot/tarpit, network watchdog, phishing analyzer, and AI prompt firewall with live web dashboard.</Description>
+    <Copyright>Copyright (c) 2026 JRAltd Inc.</Copyright>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Content Update="wwwroot\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
