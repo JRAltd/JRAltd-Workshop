@@ -1,0 +1,118 @@
+name: Build & Release CoolLED Studio
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "projects/coolled-studio/**"
+      - ".github/workflows/release-coolled-studio.yml"
+    tags:
+      - "coolled-studio-v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. coolled-studio-v1.0.0)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version & tag
+        id: meta
+        shell: pwsh
+        run: |
+          $ver = (Get-Content projects/coolled-studio/VERSION -Raw).Trim()
+          if ("${{ inputs.tag }}" -ne "") {
+            $tag = "${{ inputs.tag }}"
+            $ver = $tag -replace '^coolled-studio-v', ''
+          } elseif ("${{ github.ref }}" -like "refs/tags/coolled-studio-v*") {
+            $tag = "${{ github.ref_name }}"
+            $ver = $tag -replace '^coolled-studio-v', ''
+          } else {
+            $tag = "coolled-studio-v$ver"
+          }
+          $exists = (git tag -l $tag) | Out-String
+          $shouldRelease = [string]::IsNullOrWhiteSpace($exists) -or ("${{ github.ref }}" -like "refs/tags/*") -or ("${{ github.event_name }}" -eq "workflow_dispatch")
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "should_release=$shouldRelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies, run tests, and generate icon
+        working-directory: projects/coolled-studio
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest pyinstaller
+          $env:QT_QPA_PLATFORM = "offscreen"
+          pytest -v
+          python main.py --make-icon
+
+      - name: Build standalone CoolLEDStudio.exe
+        working-directory: projects/coolled-studio
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --onedir --windowed `
+            --name CoolLEDStudio `
+            --icon coolled_icon.ico `
+            --add-data "coolled_icon.ico;." `
+            --add-data "VERSION;." `
+            --hidden-import bleak.backends.winrt `
+            --hidden-import bleak.backends.winrt.client `
+            --hidden-import bleak.backends.winrt.scanner `
+            --hidden-import qasync `
+            --collect-submodules bleak `
+            main.py
+
+      - name: Build Windows Installer (CoolLEDStudio-Setup.exe)
+        working-directory: projects/coolled-studio
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          & $iscc "/DAppVersion=${{ steps.meta.outputs.version }}" installer.iss
+          Compress-Archive -Path "dist\CoolLEDStudio\*" -DestinationPath "dist\CoolLEDStudio-Portable-v${{ steps.meta.outputs.version }}.zip" -Force
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CoolLEDStudio-Windows-v${{ steps.meta.outputs.version }}
+          path: |
+            projects/coolled-studio/dist/CoolLEDStudio-Setup.exe
+            projects/coolled-studio/dist/CoolLEDStudio-Portable-v${{ steps.meta.outputs.version }}.zip
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.should_release == 'True'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: CoolLED Studio (v${{ steps.meta.outputs.version }})
+          make_latest: false
+          files: |
+            projects/coolled-studio/dist/CoolLEDStudio-Setup.exe
+            projects/coolled-studio/dist/CoolLEDStudio-Portable-v${{ steps.meta.outputs.version }}.zip
+          body: |
+            Standalone Windows 10/11 installer for **CoolLED Studio** — native BLE desktop controller for CoolLED1248-compatible LED displays (`CoolLEDX`, `CoolLED536`, `CoolLEDM`, `CoolLEDU`, `CoolLEDUX`).
+
+            ### Highlights
+            - **Installer defaults to `E:\Software\CoolLED Studio`** (automatically falls back to `%LOCALAPPDATA%\Programs\CoolLED Studio` if no `E:\` drive is present), with Start Menu shortcuts, optional Desktop icon, and clean Windows uninstaller.
+            - **12 Built-In Premade Animated Designs** (*Devil Eyes*, *Cyber Wink Eyes*, *Rainbow Equalizer*, *Neon Heartbeat*, *Matrix Digital Rain*, *Retro Arcade Chase*, *Neon Fireworks*, *Rainbow Plasma Wave*, *Pixel Flames*, *Red/Blue Strobe*, *Neon Chevrons*, *Neon OPEN Sign*).
+            - **Scrolling & Static Text Studio** with inline `<#RRGGBB>` color tags, Rainbow mode, and system fonts.
+            - **Image / GIF / `.jt` Uploader & Pixel-Art Animation Canvas** with onion skinning and `.jt`/GIF export.
+            - **Live PC Widgets** (Clock, CPU/RAM/GPU telemetry, Network Mbps, custom alerts) and **Presets / Playlists**.

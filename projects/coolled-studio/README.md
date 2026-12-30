@@ -44,13 +44,12 @@ start_studio.bat --scan-only
 start_studio.bat --scan-only --all --timeout 8
 ```
 
-## Building a Standalone Windows `.exe`
+## Building a Windows Installer (`CoolLEDStudio-Setup.exe`)
 
-Double-click `build_exe.bat` (or run it in PowerShell/CMD). It uses PyInstaller to bundle Python, PySide6, Bleak WinRT backends, and Pillow into a single portable executable at:
-
-```
-dist\CoolLEDStudio.exe
-```
+- **Download Pre-Built Installer**: Every push to `main` touching `projects/coolled-studio/` runs the Windows GitHub Actions workflow and publishes **`CoolLEDStudio-Setup.exe`** (and a portable `.zip`) under **Releases** on `JRAltd/JRAltd-Workshop`. The installer defaults to `E:\Software\CoolLED Studio` (when `E:\` is present) or `%LOCALAPPDATA%\Programs\CoolLED Studio`.
+- **Build Locally on Windows**:
+  - Double-click `build_installer.bat` to package the app with PyInstaller + Inno Setup 6 (`installer.iss`) into `dist\CoolLEDStudio-Setup.exe`.
+  - Or double-click `build_exe.bat` to build a single portable `dist\CoolLEDStudio.exe`.
 
 ## Running Tests
 

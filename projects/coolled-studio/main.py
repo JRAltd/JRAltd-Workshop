@@ -33,7 +33,10 @@ async def _run_cli_scan(timeout: float, include_all: bool) -> int:
 
 
 def _launch_gui(demo_mode: bool = False) -> int:
+    from pathlib import Path
+
     import qasync
+    from PySide6.QtGui import QIcon
     from PySide6.QtWidgets import QApplication
 
     from coolled_studio.ui.main_window import MainWindow
@@ -43,6 +46,13 @@ def _launch_gui(demo_mode: bool = False) -> int:
     app.setApplicationName(__app_name__)
     app.setApplicationVersion(__version__)
     app.setStyleSheet(DARK_STYLESHEET)
+
+    # Load bundled or local app icon if available
+    base_dir = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+    for candidate in (base_dir / "coolled_icon.ico", Path(__file__).resolve().parent / "coolled_icon.ico"):
+        if candidate.exists():
+            app.setWindowIcon(QIcon(str(candidate)))
+            break
 
     loop = qasync.QEventLoop(app)
     asyncio.set_event_loop(loop)
@@ -81,6 +91,11 @@ def main(argv: list[str] | None = None) -> int:
         help="BLE scan duration in seconds for --scan-only (default: 6.0).",
     )
     parser.add_argument(
+        "--make-icon",
+        action="store_true",
+        help="Generate coolled_icon.ico for Windows EXE/installer packaging and exit.",
+    )
+    parser.add_argument(
         "--debug",
         action="store_true",
         help="Enable verbose debug logging.",
@@ -91,6 +106,15 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.DEBUG if args.debug else logging.INFO,
         format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     )
+
+    if args.make_icon:
+        from pathlib import Path
+
+        from coolled_studio.ui.icon_gen import generate_app_icon
+
+        icon_path = generate_app_icon(Path(__file__).resolve().parent / "coolled_icon.ico")
+        print(f"Generated icon: {icon_path}")
+        return 0
 
     if args.scan_only:
         return asyncio.run(_run_cli_scan(timeout=args.timeout, include_all=args.all))
