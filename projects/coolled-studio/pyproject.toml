@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "coolled-studio"
+version = "1.0.0"
+description = "Windows desktop studio for CoolLED1248-compatible BLE LED matrix displays (CoolLEDX, CoolLEDM, CoolLEDU, CoolLEDUX)."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "PySide6>=6.7.0",
+    "bleak>=0.22.0",
+    "qasync>=0.27.1",
+    "Pillow>=10.3.0",
+    "psutil>=5.9.8",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pyinstaller>=6.6.0",
+]
+
+[project.scripts]
+coolled-studio = "main:main"
+
+[tool.setuptools.packages.find]
+include = ["coolled_studio*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
