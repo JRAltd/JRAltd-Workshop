@@ -17,8 +17,20 @@ from .constants import (
     UUID_CHARACTERISTIC,
     UUID_SERVICE,
 )
-from .crc32 import crc32_coolled, crc32_coolled_bytes
-from .device_type import ColorMode, DeviceFamily, detect_color_mode, detect_device_family
+from .crc32 import (
+    crc32_coolled,
+    crc32_coolled_bytes,
+    crc32_coolledux,
+    crc32_coolledux_bytes,
+)
+from .device_type import (
+    ColorMode,
+    DeviceFamily,
+    coerce_color_mode,
+    coerce_device_family,
+    detect_color_mode,
+    detect_device_family,
+)
 from .framing import escape_data, frame_packet, unescape_data, unframe_packet
 from .lzss import lzss_compress, lzss_decompress
 from .scan_record import ScanRecordInfo, parse_manufacturer_data, parse_raw_scan_record
@@ -42,8 +54,12 @@ __all__ = [
     "ScanRecordInfo",
     "UUID_CHARACTERISTIC",
     "UUID_SERVICE",
+    "coerce_color_mode",
+    "coerce_device_family",
     "crc32_coolled",
     "crc32_coolled_bytes",
+    "crc32_coolledux",
+    "crc32_coolledux_bytes",
     "detect_color_mode",
     "detect_device_family",
     "escape_data",

@@ -21,23 +21,33 @@ from PySide6.QtWidgets import (
 
 from ...ble.scanner import DiscoveredDevice
 from ...protocol.constants import PANEL_SIZE_PRESETS
-from ...protocol.device_type import ColorMode, DeviceFamily
+from ...protocol.device_type import (
+    ColorMode,
+    DeviceFamily,
+    coerce_color_mode,
+    coerce_device_family,
+)
 
 
 class ConnectTab(QWidget):
     """BLE device scanner, protocol/dimension configuration, and simulator launcher."""
 
-    scan_requested = Signal(float, bool)  # timeout_s, include_all
+    scan_requested = Signal(float, bool)  # timeout_s, include_all (always fetches all for live filtering)
     connect_requested = Signal(object)    # DiscoveredDevice
     disconnect_requested = Signal()
     simulator_requested = Signal()
-    config_changed = Signal(int, int, object, object)  # width, height, family, color_mode
+    config_changed = Signal(int, int, object, object)  # width, height, DeviceFamily, ColorMode
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self._devices: list[DiscoveredDevice] = []
+        self._all_devices: list[DiscoveredDevice] = []
+        self._visible_devices: list[DiscoveredDevice] = []
         self._updating_controls = False
         self._build_ui()
+
+    def is_manual_lock_enabled(self) -> bool:
+        """Return True if the user locked manual panel size & protocol overrides."""
+        return self.lock_manual_chk.isChecked()
 
     def _build_ui(self) -> None:
         layout = QVBoxLayout(self)
@@ -55,10 +65,12 @@ class ConnectTab(QWidget):
 
         self.timeout_spin = QSpinBox()
         self.timeout_spin.setRange(2, 20)
-        self.timeout_spin.setValue(5)
+        self.timeout_spin.setValue(6)
         self.timeout_spin.setSuffix(" s")
 
         self.show_all_chk = QCheckBox("Show all BLE devices (diagnostic)")
+        self.show_all_chk.stateChanged.connect(self._refresh_table)
+
         self.sim_btn = QPushButton("Connect Virtual Simulator")
         self.sim_btn.setObjectName("AccentButton")
         self.sim_btn.clicked.connect(self.simulator_requested.emit)
@@ -116,19 +128,20 @@ class ConnectTab(QWidget):
         self.size_preset_combo = QComboBox()
         for label, w, h in PANEL_SIZE_PRESETS:
             self.size_preset_combo.addItem(label, (w, h))
+        self.size_preset_combo.addItem("Custom Size", None)
         self.size_preset_combo.currentIndexChanged.connect(self._on_size_preset_changed)
 
         self.width_spin = QSpinBox()
-        self.width_spin.setRange(16, 256)
+        self.width_spin.setRange(16, 512)
         self.width_spin.setValue(64)
         self.width_spin.setPrefix("W: ")
-        self.width_spin.valueChanged.connect(self._emit_config)
+        self.width_spin.valueChanged.connect(self._on_manual_dims_changed)
 
         self.height_spin = QSpinBox()
         self.height_spin.setRange(8, 64)
         self.height_spin.setValue(16)
         self.height_spin.setPrefix("H: ")
-        self.height_spin.valueChanged.connect(self._emit_config)
+        self.height_spin.valueChanged.connect(self._on_manual_dims_changed)
 
         preset_row.addWidget(self.size_preset_combo, 2)
         preset_row.addWidget(self.width_spin)
@@ -138,17 +151,22 @@ class ConnectTab(QWidget):
         proto_row = QHBoxLayout()
         self.family_combo = QComboBox()
         for fam in DeviceFamily:
-            self.family_combo.addItem(fam.display_name, fam)
+            self.family_combo.addItem(fam.display_name, fam.value)
         self.family_combo.currentIndexChanged.connect(self._emit_config)
 
         self.color_combo = QComboBox()
         for cm in ColorMode:
-            self.color_combo.addItem(cm.display_name, cm)
+            self.color_combo.addItem(cm.display_name, cm.value)
         self.color_combo.currentIndexChanged.connect(self._emit_config)
 
         proto_row.addWidget(self.family_combo, 1)
         proto_row.addWidget(self.color_combo, 1)
         cfg_layout.addRow("Protocol / Color:", proto_row)
+
+        self.lock_manual_chk = QCheckBox(
+            "Lock manual size && protocol (do not overwrite with BLE auto-detect on connect)"
+        )
+        cfg_layout.addRow("", self.lock_manual_chk)
 
         layout.addWidget(cfg_group, 1)
 
@@ -156,21 +174,35 @@ class ConnectTab(QWidget):
         self.scan_btn.setEnabled(False)
         self.scan_btn.setText("Scanning...")
         self.scan_status.setText("Scanning nearby Bluetooth LE devices...")
-        self.scan_requested.emit(float(self.timeout_spin.value()), self.show_all_chk.isChecked())
+        # Always discover all BLE devices under the hood so toggling "Show all" works instantly
+        self.scan_requested.emit(float(self.timeout_spin.value()), True)
 
     def set_scan_results(self, devices: list[DiscoveredDevice], error: str | None = None) -> None:
         self.scan_btn.setEnabled(True)
         self.scan_btn.setText("Scan for LED Displays")
-        self._devices = list(devices)
-        self.device_table.setRowCount(len(devices))
+        self._all_devices = list(devices)
+        self._refresh_table(error=error)
 
-        for row, dev in enumerate(devices):
-            size_str = dev.scan_info.matrix_size if dev.scan_info else "Manual (64x16)"
+    def _refresh_table(self, _state: int | None = None, error: str | None = None) -> None:
+        show_all = self.show_all_chk.isChecked()
+        visible = [d for d in self._all_devices if show_all or d.is_known_coolled]
+        self._visible_devices = visible
+        self.device_table.setRowCount(len(visible))
+
+        for row, dev in enumerate(visible):
+            if dev.scan_info:
+                size_str = dev.scan_info.matrix_size
+            elif dev.is_known_coolled:
+                size_str = "Manual"
+            else:
+                size_str = "-"
+
+            proto_str = dev.device_family.display_name if dev.is_known_coolled else "Other BLE"
             items = [
                 QTableWidgetItem(dev.name),
                 QTableWidgetItem(dev.address),
                 QTableWidgetItem(f"{dev.rssi} dBm"),
-                QTableWidgetItem(dev.device_family.display_name),
+                QTableWidgetItem(proto_str),
                 QTableWidgetItem(size_str),
                 QTableWidgetItem(dev.manufacturer_hex),
             ]
@@ -181,16 +213,35 @@ class ConnectTab(QWidget):
 
         if error:
             self.scan_status.setText(f"Scan error: {error}")
-        elif devices:
+        elif visible:
             self.device_table.selectRow(0)
-            self.scan_status.setText(f"Found {len(devices)} device(s). Select one and click Connect.")
+            coolled_count = sum(1 for d in self._all_devices if d.is_known_coolled)
+            self.scan_status.setText(
+                f"Showing {len(visible)} device(s) ({coolled_count} CoolLED, {len(self._all_devices)} total BLE). Select one and click Connect."
+            )
+        elif self._all_devices:
+            self.scan_status.setText(
+                f"Found {len(self._all_devices)} BLE device(s), none matched CoolLED names — check 'Show all BLE devices' to inspect."
+            )
         else:
             self.scan_status.setText(
-                "No CoolLED signs found. Try enabling 'Show all BLE devices' or check Windows Bluetooth."
+                "No BLE devices found. Check Windows Bluetooth is ON and close the CoolLED1248 phone app."
             )
 
     def set_connected_state(self, connected: bool) -> None:
         self.disconnect_btn.setEnabled(connected)
+
+    def _sync_preset_dropdown(self, width: int, height: int) -> None:
+        matched_idx = -1
+        for i in range(self.size_preset_combo.count()):
+            data = self.size_preset_combo.itemData(i)
+            if data == (width, height):
+                matched_idx = i
+                break
+        if matched_idx >= 0:
+            self.size_preset_combo.setCurrentIndex(matched_idx)
+        else:
+            self.size_preset_combo.setCurrentIndex(self.size_preset_combo.count() - 1)
 
     def sync_config_controls(
         self,
@@ -199,20 +250,25 @@ class ConnectTab(QWidget):
         family: DeviceFamily,
         color_mode: ColorMode,
     ) -> None:
+        fam = coerce_device_family(family)
+        cm = coerce_color_mode(color_mode)
         self._updating_controls = True
         try:
             self.width_spin.setValue(width)
             self.height_spin.setValue(height)
-            idx_f = self.family_combo.findData(family)
+            self._sync_preset_dropdown(width, height)
+            idx_f = self.family_combo.findData(fam.value)
             if idx_f >= 0:
                 self.family_combo.setCurrentIndex(idx_f)
-            idx_c = self.color_combo.findData(color_mode)
+            idx_c = self.color_combo.findData(cm.value)
             if idx_c >= 0:
                 self.color_combo.setCurrentIndex(idx_c)
         finally:
             self._updating_controls = False
 
     def _on_size_preset_changed(self) -> None:
+        if self._updating_controls:
+            return
         data = self.size_preset_combo.currentData()
         if not data:
             return
@@ -225,17 +281,29 @@ class ConnectTab(QWidget):
             self._updating_controls = False
         self._emit_config()
 
+    def _on_manual_dims_changed(self) -> None:
+        if self._updating_controls:
+            return
+        self._updating_controls = True
+        try:
+            self._sync_preset_dropdown(self.width_spin.value(), self.height_spin.value())
+        finally:
+            self._updating_controls = False
+        self._emit_config()
+
     def _emit_config(self) -> None:
         if self._updating_controls:
             return
+        fam = coerce_device_family(self.family_combo.currentData())
+        cm = coerce_color_mode(self.color_combo.currentData())
         self.config_changed.emit(
             self.width_spin.value(),
             self.height_spin.value(),
-            self.family_combo.currentData(),
-            self.color_combo.currentData(),
+            fam,
+            cm,
         )
 
     def _on_connect_clicked(self) -> None:
         row = self.device_table.currentRow()
-        if 0 <= row < len(self._devices):
-            self.connect_requested.emit(self._devices[row])
+        if 0 <= row < len(self._visible_devices):
+            self.connect_requested.emit(self._visible_devices[row])

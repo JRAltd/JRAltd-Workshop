@@ -3,17 +3,17 @@
 Handles both:
 1. Windows/Bleak manufacturer data dict `{company_id: bytes}` where Bleak
    separates the 2-byte company ID into the dict key, leaving:
-     [0..5]  MAC address (6 bytes)
+     [0..5]  MAC address (6 bytes, forward or reversed)
      [6]     height / rows (1 byte)
      [7..8]  width / columns (2 bytes BE)
      [9]     color_type (1 byte: 0=Single, 1=7-Color, 2=Colorful, 3=UX, 4=Clock)
      [10]    firmware version (1 byte)
 2. Full raw 31-byte Android scan record layout:
-     [9..10] device_id (2 bytes BE)
-     [17]    rows
+     [9..10]  device_id (2 bytes BE)
+     [17]     rows
      [18..19] columns (2 bytes BE)
-     [20]    color_type
-     [21]    firmware version
+     [20]     color_type
+     [21]     firmware version
 """
 
 from __future__ import annotations
@@ -21,6 +21,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .constants import COLOR_TYPE_NAMES
+
+# Valid CoolLED hardware LED matrix heights
+_VALID_MATRIX_HEIGHTS = frozenset({8, 12, 16, 20, 24, 32, 48, 64})
 
 
 @dataclass(frozen=True)
@@ -43,7 +46,8 @@ class ScanRecordInfo:
 
     @property
     def matrix_size(self) -> str:
-        return f"{self.rows}x{self.columns}"
+        """Human-readable W x H label matching the UI Width/Height spinboxes."""
+        return f"{self.columns}x{self.rows} (W×H)"
 
     @property
     def color_type_name(self) -> str:
@@ -51,7 +55,8 @@ class ScanRecordInfo:
 
 
 def _is_plausible_dimensions(rows: int, cols: int) -> bool:
-    return 8 <= rows <= 64 and 16 <= cols <= 512
+    """Validate that rows/cols match real CoolLED LED matrix panel geometry."""
+    return rows in _VALID_MATRIX_HEIGHTS and 16 <= cols <= 512 and (cols % 8 == 0)
 
 
 def parse_manufacturer_data(company_id: int, data: bytes) -> ScanRecordInfo | None:
@@ -63,9 +68,9 @@ def parse_manufacturer_data(company_id: int, data: bytes) -> ScanRecordInfo | No
     if len(data) >= 9:
         rows = data[6]
         cols = (data[7] << 8) | data[8]
-        if _is_plausible_dimensions(rows, cols):
-            color_type = data[9] if len(data) > 9 else 1
-            fw_version = data[10] if len(data) > 10 else 0
+        color_type = data[9] if len(data) > 9 else 1
+        fw_version = data[10] if len(data) > 10 else 0
+        if _is_plausible_dimensions(rows, cols) and color_type <= 10:
             return ScanRecordInfo(
                 device_id=company_id,
                 rows=rows,
@@ -78,13 +83,15 @@ def parse_manufacturer_data(company_id: int, data: bytes) -> ScanRecordInfo | No
     if len(data) >= 16:
         rows = data[11]
         cols = (data[12] << 8) | data[13]
-        if _is_plausible_dimensions(rows, cols):
+        color_type = data[14]
+        fw_version = data[15]
+        if _is_plausible_dimensions(rows, cols) and color_type <= 10:
             return ScanRecordInfo(
                 device_id=company_id,
                 rows=rows,
                 columns=cols,
-                color_type=data[14],
-                fw_version=data[15],
+                color_type=color_type,
+                fw_version=fw_version,
             )
 
     return None

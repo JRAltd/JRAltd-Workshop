@@ -107,7 +107,19 @@ def test_scan_record_parsing_bleak_and_android_layouts():
     assert info.columns == 64
     assert info.color_type == 1
     assert info.fw_version == 3
-    assert info.matrix_size == "16x64"
+    assert info.matrix_size == "64x16 (W×H)"
+
+    # Real captured iLedClock advertisement: 0x314D: bc c3 08 00 00 01 10 00 20 04 21
+    clock_mfr = bytes.fromhex("bc c3 08 00 00 01 10 00 20 04 21")
+    clock_info = parse_manufacturer_data(0x314D, clock_mfr)
+    assert clock_info is not None
+    assert clock_info.rows == 16
+    assert clock_info.columns == 32
+    assert clock_info.color_type == 4
+    assert clock_info.fw_version == 0x21
+
+    # Random non-CoolLED bytes should be rejected
+    assert parse_manufacturer_data(0x004C, bytes([1, 2, 3, 4, 5, 6, 17, 1, 5, 99, 0])) is None
 
     # Full 31-byte raw Android scan record
     raw = bytearray(31)
@@ -118,7 +130,7 @@ def test_scan_record_parsing_bleak_and_android_layouts():
     raw[21] = 2
     raw_info = parse_raw_scan_record(bytes(raw))
     assert raw_info is not None
-    assert raw_info.matrix_size == "12x48"
+    assert raw_info.matrix_size == "48x12 (W×H)"
     assert raw_info.color_type == 0
 
 
@@ -145,6 +157,10 @@ def test_classic_commands():
 
 
 def test_advanced_commands_and_program_transfer():
+    from coolled_studio.protocol.crc32 import crc32_coolledux
+
+    assert crc32_coolledux(b"test") == 0xCC743053
+    assert unframe_packet(adv.cmd_ux_login()) == adv.UX_LOGIN_PAYLOAD
     assert unframe_packet(adv.cmd_power_advanced(True)) == bytes([CMD_M_SWITCH, 1])
     assert unframe_packet(adv.cmd_brightness_advanced(120)) == bytes([CMD_M_BRIGHTNESS, 120])
     assert unframe_packet(adv.cmd_ux_play()) == bytes([CMD_UX_PLAY, 0])
@@ -161,3 +177,9 @@ def test_advanced_commands_and_program_transfer():
     first_data = unframe_packet(data_pkts[0])
     assert first_data is not None
     assert first_data[0] == CMD_M_DATA
+
+    # CoolLEDUX 0x03 0x01 animation block + 240B chunk transfer
+    ux_block = adv.build_ux_animation_content([bytes(32 * 16 * 2)] * 2, 32, 16, delays_ms=100)
+    ux_start, ux_chunks = adv.build_program_transfer(ux_block, content_count=1, show_count=1, is_ux=True)
+    assert unframe_packet(ux_start)[0] == CMD_M_START
+    assert len(ux_chunks) >= 1

@@ -156,10 +156,29 @@ def test_gui_main_window_offscreen_smoke():
     win = MainWindow(demo_mode=False)
     assert win.tabs.count() == 7
 
-    # Exercise panel resize propagation across all tabs
+    # Exercise ConnectTab QComboBox dropdown changes (regression test for PySide6 str unboxing bug)
+    win.connect_tab.family_combo.setCurrentIndex(4)  # CoolLEDUX
+    assert isinstance(win.controller.config.family, DeviceFamily)
+    assert win.controller.config.family == DeviceFamily.COOLLED_UX
+    assert win.controller.config.family.uses_advanced_protocol is True
+    assert isinstance(win.controller.config.color_mode, ColorMode)
+
+    # Exercise live Show-All BLE filter on ConnectTab
+    sim_cool = make_simulator_device(32, 16, DeviceFamily.COOLLED_UX, ColorMode.RGB444)
+    other_ble = make_simulator_device(64, 16)
+    other_ble.is_known_coolled = False
+    other_ble.name = "Other BLE Sensor"
+    win.connect_tab.set_scan_results([sim_cool, other_ble])
+    assert win.connect_tab.device_table.rowCount() == 1
+    win.connect_tab.show_all_chk.setChecked(True)
+    assert win.connect_tab.device_table.rowCount() == 2
+
+    # Exercise panel resize propagation across all tabs + preset dropdown sync
     win._on_panel_config_changed(48, 12, DeviceFamily.COOLLED_M, ColorMode.RGB_3PLANE)
+    win.connect_tab.sync_config_controls(48, 12, DeviceFamily.COOLLED_M, ColorMode.RGB_3PLANE)
     assert win.controller.config.width == 48
     assert win.controller.config.height == 12
+    assert win.connect_tab.size_preset_combo.currentData() == (48, 12)
 
     # Exercise gallery category filtering
     win.gallery_tab._set_category("Eyes & Faces")

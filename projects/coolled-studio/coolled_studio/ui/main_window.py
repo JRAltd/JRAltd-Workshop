@@ -266,17 +266,22 @@ class MainWindow(QMainWindow):
         self,
         width: int,
         height: int,
-        family: DeviceFamily,
-        color_mode: ColorMode,
+        family: DeviceFamily | str,
+        color_mode: ColorMode | str,
     ) -> None:
+        from ..protocol.device_type import coerce_color_mode, coerce_device_family
+
+        fam = coerce_device_family(family)
+        cm = coerce_color_mode(color_mode)
+
         cfg = self.controller.config
         cfg.width = width
         cfg.height = height
-        cfg.family = family
-        cfg.color_mode = color_mode
+        cfg.family = fam
+        cfg.color_mode = cm
 
         self.led_preview.set_panel_size(width, height)
-        self.led_preview.set_color_mode(color_mode)
+        self.led_preview.set_color_mode(cm)
         self.gallery_tab.set_panel_size(width, height)
         self.text_tab.set_panel_size(width, height)
         self.media_tab.set_panel_size(width, height)
@@ -317,7 +322,10 @@ class MainWindow(QMainWindow):
         try:
             devices = await scan_ble_devices(timeout=timeout, include_all=include_all)
             self.connect_tab.set_scan_results(devices)
-            self.status_lbl.setText(f"BLE scan finished — {len(devices)} device(s) found.")
+            coolled_n = sum(1 for d in devices if d.is_known_coolled)
+            self.status_lbl.setText(
+                f"BLE scan finished — {coolled_n} CoolLED sign(s), {len(devices)} total BLE device(s)."
+            )
         except Exception as exc:
             logger.exception("BLE scan failed")
             self.connect_tab.set_scan_results([], error=str(exc))
@@ -326,7 +334,8 @@ class MainWindow(QMainWindow):
     async def _connect_device(self, device: DiscoveredDevice) -> None:
         self.status_lbl.setText(f"Connecting to {device.name} [{device.address}]...")
         try:
-            await self.controller.connect(device, apply_detected_config=True)
+            apply_auto = not self.connect_tab.is_manual_lock_enabled()
+            await self.controller.connect(device, apply_detected_config=apply_auto)
             cfg = self.controller.config
             self.connect_tab.sync_config_controls(cfg.width, cfg.height, cfg.family, cfg.color_mode)
             self._on_panel_config_changed(cfg.width, cfg.height, cfg.family, cfg.color_mode)

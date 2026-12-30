@@ -13,7 +13,13 @@ from ..media.converter import encode_animation_frames, encode_frame
 from ..protocol import commands_advanced as adv
 from ..protocol import commands_classic as classic
 from ..protocol.constants import LIGHT536_BEGIN_DELAY_S, MODE_SCROLL_LEFT, MODE_STATIC
-from ..protocol.device_type import ColorMode, DeviceFamily
+from ..protocol.device_type import (
+    ColorMode,
+    DeviceFamily,
+    coerce_color_mode,
+    coerce_device_family,
+)
+from ..protocol.framing import unframe_packet
 from .connection import BleTransport
 from .scanner import DiscoveredDevice
 
@@ -45,15 +51,37 @@ class CoolLedController:
     def is_connected(self) -> bool:
         return self.transport.is_connected
 
+    @property
+    def family(self) -> DeviceFamily:
+        self.config.family = coerce_device_family(self.config.family)
+        return self.config.family
+
+    @property
+    def color_mode(self) -> ColorMode:
+        self.config.color_mode = coerce_color_mode(self.config.color_mode)
+        return self.config.color_mode
+
     async def connect(self, device: DiscoveredDevice, apply_detected_config: bool = True) -> bool:
         ok = await self.transport.connect(device)
-        if ok and apply_detected_config:
-            self.config.family = device.device_family
-            self.config.color_mode = device.color_mode
+        if not ok:
+            return False
+
+        if apply_detected_config:
+            self.config.family = coerce_device_family(device.device_family)
+            self.config.color_mode = coerce_color_mode(device.color_mode)
             if device.scan_info is not None:
                 self.config.width = device.scan_info.columns
                 self.config.height = device.scan_info.rows
-        return ok
+
+        # CoolLEDUX / iLedClock panels expect the 0x0D login handshake after notify setup
+        if self.family.is_ux:
+            await asyncio.sleep(0.15)
+            await self.transport.write_frame_and_wait_ack(
+                adv.cmd_ux_login(),
+                timeout=2.0,
+                note="UX Login Handshake",
+            )
+        return True
 
     async def disconnect(self) -> None:
         await self.transport.disconnect()
@@ -62,7 +90,7 @@ class CoolLedController:
         self.config.power_on = on
         pkt = (
             adv.cmd_power_advanced(on)
-            if self.config.family.uses_advanced_protocol
+            if self.family.uses_advanced_protocol
             else classic.cmd_power(on)
         )
         await self.transport.send_sequence([pkt], note_prefix=f"Power {'ON' if on else 'OFF'}")
@@ -72,7 +100,7 @@ class CoolLedController:
         self.config.brightness = value
         pkt = (
             adv.cmd_brightness_advanced(value)
-            if self.config.family.uses_advanced_protocol
+            if self.family.uses_advanced_protocol
             else classic.cmd_brightness(value)
         )
         await self.transport.send_sequence([pkt], note_prefix=f"Brightness {value}")
@@ -80,7 +108,7 @@ class CoolLedController:
     async def set_speed(self, speed: int) -> None:
         value = max(0, min(255, int(speed)))
         self.config.speed = value
-        if not self.config.family.uses_advanced_protocol:
+        if not self.family.uses_advanced_protocol:
             await self.transport.send_sequence(
                 [classic.cmd_speed(value)], note_prefix=f"Speed {value}"
             )
@@ -88,7 +116,7 @@ class CoolLedController:
     async def set_mode(self, mode: int) -> None:
         value = max(1, min(8, int(mode)))
         self.config.mode = value
-        if not self.config.family.uses_advanced_protocol:
+        if not self.family.uses_advanced_protocol:
             await self.transport.send_sequence(
                 [classic.cmd_mode(value)], note_prefix=f"Mode {value}"
             )
@@ -97,7 +125,7 @@ class CoolLedController:
         self.config.mirrored = mirrored
         pkt = (
             adv.cmd_mirror_advanced(mirrored)
-            if self.config.family.uses_advanced_protocol
+            if self.family.uses_advanced_protocol
             else classic.cmd_mirror(mirrored)
         )
         await self.transport.send_sequence([pkt], note_prefix=f"Mirror {mirrored}")
@@ -117,22 +145,40 @@ class CoolLedController:
         await self.transport.send_sequence([pkt], note_prefix="RTC Time Sync")
 
     async def _send_advanced_program(self, content_block: bytes, label: str) -> None:
-        show_count = 1 if self.config.family.is_ux else 0
+        is_ux = self.family.is_ux
+        show_count = 1 if is_ux else 0
         start_pkt, data_pkts = adv.build_program_transfer(
-            content_block, content_count=1, show_count=show_count
+            content_block,
+            content_count=1,
+            show_count=show_count,
+            is_ux=is_ux,
         )
 
-        if self.config.family.is_ux:
-            await self.transport.write_frame_and_wait_ack(
-                start_pkt, timeout=2.5, note=f"{label} Start (UX)"
+        if is_ux:
+            raw_ack = await self.transport.write_frame_and_wait_ack(
+                start_pkt, timeout=3.0, note=f"{label} Start (UX)"
             )
-        else:
-            await self.transport.send_sequence([start_pkt], note_prefix=f"{label} Start")
+            ack = unframe_packet(raw_ack) if raw_ack else None
+            # Status byte 0x01 indicates the panel already has this exact CRC cached
+            if ack is not None and len(ack) >= 2 and ack[0] == 0x02 and ack[1] == 0x01:
+                await self.transport.send_sequence([adv.cmd_ux_play()], note_prefix="UX Play (Cached)")
+                return
 
-        await self.transport.send_sequence(data_pkts, note_prefix=f"{label} Chunk")
+            total = len(data_pkts)
+            for idx, pkt in enumerate(data_pkts):
+                await self.transport.write_frame_and_wait_ack(
+                    pkt, timeout=3.0, note=f"{label} Chunk {idx + 1}/{total}"
+                )
+                if self.transport.on_progress:
+                    self.transport.on_progress(idx + 1, total)
+                await asyncio.sleep(0.025)
 
-        if self.config.family.is_ux:
             await self.transport.send_sequence([adv.cmd_ux_play()], note_prefix="UX Play")
+            return
+
+        # CoolLEDM / CoolLEDU transfer
+        await self.transport.send_sequence([start_pkt], note_prefix=f"{label} Start")
+        await self.transport.send_sequence(data_pkts, note_prefix=f"{label} Chunk")
 
     async def send_image(
         self,
@@ -147,13 +193,27 @@ class CoolLedController:
         self.config.mode = effective_mode
         self.config.speed = effective_speed
 
+        fam = self.family
+        cm = self.color_mode
+
         pixel_bits = encode_frame(
             image,
-            color_mode=self.config.color_mode,
+            color_mode=cm,
             threshold=self.config.threshold,
         )
 
-        if self.config.family.uses_advanced_protocol:
+        if fam.is_ux and effective_mode == MODE_STATIC:
+            # Static single-frame image on CoolLEDUX / iLedClock uses verified 0x03 0x01 frame block
+            content = adv.build_ux_animation_content(
+                encoded_frames=[pixel_bits],
+                show_width=image.width,
+                show_height=image.height,
+                delays_ms=1000,
+            )
+            await self._send_advanced_program(content, label="Image")
+            return
+
+        if fam.uses_advanced_protocol:
             content = adv.build_draw_content(
                 bitmap_data=pixel_bits,
                 show_width=image.width,
@@ -165,7 +225,7 @@ class CoolLedController:
             return
 
         # Classic protocol (CoolLEDX / Light1248 / CoolLED536)
-        if self.config.family.uses_begin_transfer:
+        if fam.uses_begin_transfer:
             await self.transport.send_sequence([classic.cmd_begin_transfer()], note_prefix="Begin")
             await asyncio.sleep(LIGHT536_BEGIN_DELAY_S)
 
@@ -177,7 +237,6 @@ class CoolLedController:
             label = "Image"
 
         await self.transport.send_sequence(packets, note_prefix=label)
-        # Apply speed and display mode immediately after content upload
         await self.transport.send_sequence(
             [classic.cmd_mode(effective_mode), classic.cmd_speed(effective_speed)],
             note_prefix="Apply Mode/Speed",
@@ -200,13 +259,30 @@ class CoolLedController:
             f if f.size == (width, height) else f.resize((width, height), Image.Resampling.NEAREST)
             for f in frames
         ]
+        fam = self.family
+        cm = self.color_mode
+
+        if fam.is_ux:
+            encoded_frames = [
+                encode_frame(f, color_mode=cm, threshold=self.config.threshold)
+                for f in normalized
+            ]
+            content = adv.build_ux_animation_content(
+                encoded_frames=encoded_frames,
+                show_width=width,
+                show_height=height,
+                delays_ms=delay_ms,
+            )
+            await self._send_advanced_program(content, label="Animation")
+            return
+
         anim_bits = encode_animation_frames(
             normalized,
-            color_mode=self.config.color_mode,
+            color_mode=cm,
             threshold=self.config.threshold,
         )
 
-        if self.config.family.uses_advanced_protocol:
+        if fam.uses_advanced_protocol:
             content = adv.build_animation_content(
                 anim_data=anim_bits,
                 show_width=width,
@@ -216,7 +292,7 @@ class CoolLedController:
             await self._send_advanced_program(content, label="Animation")
             return
 
-        if self.config.family.uses_begin_transfer:
+        if fam.uses_begin_transfer:
             await self.transport.send_sequence([classic.cmd_begin_transfer()], note_prefix="Begin")
             await asyncio.sleep(LIGHT536_BEGIN_DELAY_S)
 
