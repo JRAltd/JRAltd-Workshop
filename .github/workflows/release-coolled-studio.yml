@@ -111,7 +111,7 @@ jobs:
             Standalone Windows 10/11 installer for **CoolLED Studio** — native BLE desktop controller for CoolLED1248-compatible LED displays (`CoolLEDX`, `CoolLED536`, `CoolLEDM`, `CoolLEDU`, `CoolLEDUX`).
 
             ### Highlights
-            - **Installer defaults to `E:\Software\CoolLED Studio`** (automatically falls back to `%LOCALAPPDATA%\Programs\CoolLED Studio` if no `E:\` drive is present), with Start Menu shortcuts, optional Desktop icon, and clean Windows uninstaller.
+            - **Standard Windows Installer** (`%LOCALAPPDATA%\Programs\CoolLED Studio` default, customizable during setup) with Start Menu shortcuts, optional Desktop icon, and clean Windows uninstaller.
             - **12 Built-In Premade Animated Designs** (*Devil Eyes*, *Cyber Wink Eyes*, *Rainbow Equalizer*, *Neon Heartbeat*, *Matrix Digital Rain*, *Retro Arcade Chase*, *Neon Fireworks*, *Rainbow Plasma Wave*, *Pixel Flames*, *Red/Blue Strobe*, *Neon Chevrons*, *Neon OPEN Sign*).
             - **Scrolling & Static Text Studio** with inline `<#RRGGBB>` color tags, Rainbow mode, and system fonts.
             - **Image / GIF / `.jt` Uploader & Pixel-Art Animation Canvas** with onion skinning and `.jt`/GIF export.

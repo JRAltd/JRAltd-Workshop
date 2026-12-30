@@ -46,7 +46,7 @@ start_studio.bat --scan-only --all --timeout 8
 
 ## Building a Windows Installer (`CoolLEDStudio-Setup.exe`)
 
-- **Download Pre-Built Installer**: Every push to `main` touching `projects/coolled-studio/` runs the Windows GitHub Actions workflow and publishes **`CoolLEDStudio-Setup.exe`** (and a portable `.zip`) under **Releases** on `JRAltd/JRAltd-Workshop`. The installer defaults to `E:\Software\CoolLED Studio` (when `E:\` is present) or `%LOCALAPPDATA%\Programs\CoolLED Studio`.
+- **Download Pre-Built Installer**: Every push to `main` touching `projects/coolled-studio/` runs the Windows GitHub Actions workflow and publishes **`CoolLEDStudio-Setup.exe`** (and a portable `.zip`) under **Releases** on `JRAltd/JRAltd-Workshop`. The installer defaults to `%LOCALAPPDATA%\Programs\CoolLED Studio` (and lets you choose any custom folder during setup).
 - **Build Locally on Windows**:
   - Double-click `build_installer.bat` to package the app with PyInstaller + Inno Setup 6 (`installer.iss`) into `dist\CoolLEDStudio-Setup.exe`.
   - Or double-click `build_exe.bat` to build a single portable `dist\CoolLEDStudio.exe`.

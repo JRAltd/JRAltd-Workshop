@@ -1,5 +1,5 @@
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.0.1"
 #endif
 
 [Setup]
@@ -7,7 +7,7 @@ AppId={{C0011ED0-1248-4B9E-A510-CA11ED570001}
 AppName=CoolLED Studio
 AppVersion={#AppVersion}
 AppPublisher=JRAltd
-DefaultDirName={code:GetDefaultDir}
+DefaultDirName={localappdata}\Programs\CoolLED Studio
 DefaultGroupName=CoolLED Studio
 UninstallDisplayIcon={app}\CoolLEDStudio.exe
 OutputDir=dist
@@ -19,7 +19,6 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 CloseApplications=yes
 RestartApplications=yes
-DirExistsWarning=no
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription: "Additional shortcuts:"
@@ -43,12 +42,3 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\CoolLEDStudio.exe"; Description: "Launch CoolLED Studio"; Flags: nowait postinstall skipifsilent
-
-[Code]
-function GetDefaultDir(Param: String): String;
-begin
-  if DirExists('E:\') then
-    Result := 'E:\Software\CoolLED Studio'
-  else
-    Result := ExpandConstant('{localappdata}\Programs\CoolLED Studio');
-end;
